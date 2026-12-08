@@ -1,4 +1,5 @@
 from ollama import chat, ResponseError
+from collections.abc import Iterator
 import logging
 
 from app.tools.definitions import tools
@@ -82,3 +83,27 @@ class AgentService:
                     "content": str(result)
                 })
         raise RuntimeError("Maximum agent iterations reached.")
+
+    def stream(self, user_message: str) -> Iterator[str]:
+        try:
+            response_stream = chat(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": user_message
+                    }
+                ],
+                stream=True,
+                options={"temperature": 0.2}
+            )
+
+            for chunk in response_stream:
+                content = chunk.message.content
+
+                if content:
+                    yield content
+
+        except (ResponseError, ConnectionError) as exc:
+            logger.exception("Ollama streaming failed")
+            raise RuntimeError("AI service is unavailable.") from exc

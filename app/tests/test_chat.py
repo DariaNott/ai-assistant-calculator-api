@@ -1,4 +1,5 @@
 import pytest
+from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -65,3 +66,20 @@ def test_chat_endpoint_returns_503_on_agent_error():
     assert response.json() == {
         "detail": "AI service is temporarily unavailable."
     }
+
+
+def test_chat_stream_endpoint():
+    chunks = ["Hello ", "from ", "AI!"]
+
+    with patch(
+        "app.api.chat.AgentService.stream",
+        return_value=iter(chunks)
+    ):
+        response = client.post(
+            "/chat/stream",
+            json={"message": "Say hello"}
+        )
+
+    assert response.status_code == 200
+    assert response.text == "Hello from AI!"
+    assert response.headers["content-type"].startswith("text/plain")

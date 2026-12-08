@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.agent import AgentService
@@ -25,3 +26,13 @@ def chat(
         )
 
     return ChatResponse(answer=answer)
+
+@router.post("/chat/stream")
+def chat_stream(
+    request: ChatRequest,
+    agent: AgentService = Depends(get_agent_service)
+):
+    return StreamingResponse(
+        agent.stream(request.message),
+        media_type="text/plain"
+    )
