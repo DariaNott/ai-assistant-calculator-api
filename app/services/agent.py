@@ -1,7 +1,11 @@
-from ollama import chat
+from ollama import chat, ResponseError
+import logging
 
 from app.tools.definitions import tools
 from app.tools.registry import tool_registry
+from app.tools.schemas import tool_schemas
+
+logger = logging.getLogger(__name__)
 
 
 class AgentService:
@@ -24,17 +28,21 @@ class AgentService:
 
         for iteration in range(self.max_iterations):
 
-            print(f"\n--- Iteration {iteration + 1} ---")
+            logger.info("Agent iteration: %s", iteration + 1)
 
-            response = chat(
-                model=self.model,
-                messages=messages,
-                tools=tools,
-                options={"temperature": 0.2}
-            )
+            try:
+                response = chat(
+                    model=self.model,
+                    messages=messages,
+                    tools=tools,
+                    options={"temperature": 0.2}
+                )
+            except (ResponseError, ConnectionError) as exc:
+                logger.exception("Ollama request failed")
+                raise RuntimeError("AI service is unavailable.") from exc
 
-            print("LLM content:", response.message.content)
-            print("Tool calls:", response.message.tool_calls)
+            logger.debug("LLM content: %s", response.message.content)
+            logger.debug("Tool calls: %s", response.message.tool_calls)
 
             messages.append(response.message)
 
@@ -46,21 +54,28 @@ class AgentService:
                 tool_name = tool_call.function.name
                 args = tool_call.function.arguments
 
-                print(f"Calling tool: {tool_name}")
-                print(f"Arguments: {args}")
+                logger.info("Calling tool: %s", tool_name)
+                logger.debug("Tool arguments: %s", args)
 
                 tool_function = tool_registry.get(tool_name)
 
-                if tool_function is None:
+                tool_function = tool_registry.get(tool_name)
+                tool_schema = tool_schemas.get(tool_name)
+
+                if tool_function is None or tool_schema is None:
                     result = f"Unknown tool: {tool_name}"
                 else:
                     try:
-                        result = tool_function(**args)
+                        validated_args = tool_schema.model_validate(args)
+
+                        result = tool_function(
+                            **validated_args.model_dump()
+                        )
+
                     except (ValueError, TypeError) as exc:
                         result = f"Tool error: {exc}"
 
-                print(f"Tool result: {result}")
-
+                logger.debug("Tool result: %s", result)
                 messages.append({
                     "role": "tool",
                     "tool_name": tool_name,
