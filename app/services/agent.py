@@ -5,6 +5,7 @@ import logging
 from app.tools.definitions import tools
 from app.tools.registry import tool_registry
 from app.tools.schemas import tool_schemas
+from app.services.prompts import build_system_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -18,9 +19,14 @@ class AgentService:
     ):
         self.model = model
         self.max_iterations = max_iterations
+        self.system_prompt = build_system_prompt(list(tool_registry.keys()))
 
     def run(self, user_message: str) -> str:
         messages = [
+            {
+                "role": "system",
+                "content": self.system_prompt
+            },
             {
                 "role": "user",
                 "content": user_message
